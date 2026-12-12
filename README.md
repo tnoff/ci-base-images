@@ -9,10 +9,10 @@ Python repos, so an image does not pay off there. See tnoff/terraform#375.
 
 ## Tags
 
-Published to GHCR by `.github/workflows/build.yml` for Python 3.13, 3.14 and 3.15:
+Published to OCIR (public, anonymous pull) by `.github/workflows/build.yml` for Python 3.13, 3.14 and 3.15:
 
-- `ghcr.io/tnoff/ci-base-images:3.X` is mutable and moves on every rebuild.
-- `ghcr.io/tnoff/ci-base-images:3.X-<sha>` is immutable, the commit that built it.
+- `<registry>/<namespace>/ci-base-images:3.X` is mutable and moves on every rebuild.
+- `<registry>/<namespace>/ci-base-images:3.X-<sha>` is immutable, the commit that built it.
 
 Rebuilt on every push to `main` and weekly (Monday 03:17 UTC) with `no-cache`,
 so Debian and Python security updates land. Renovate bumps the base image digest.
@@ -23,6 +23,8 @@ so Debian and Python security updates land. Renovate bumps the base image digest
 for anything that deploys to the cluster.
 
 ## Notes
+
+- Push uses GitHub OIDC to OCI, no stored credential. The OCIR repo, push user and this repo's secrets and variables are defined in tnoff/terraform (`oci/`, `infra/repos.tf`).
 
 - ffmpeg is Debian bookworm's 5.1, older than ubuntu-26.04's 6.1. discord-bot's
   tox suite passes on it for py313, py314 and py315.

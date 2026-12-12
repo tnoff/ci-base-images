@@ -1,12 +1,18 @@
 name: Build
 
-# Builds python/Dockerfile for each Python minor and publishes it to GHCR as
-#   ghcr.io/tnoff/ci-base-images:<py>          mutable, moves on every rebuild
-#   ghcr.io/tnoff/ci-base-images:<py>-<sha>    immutable, the commit that built it
-# Pull requests build only. The weekly cron rebuilds from main to pick up Debian
-# and Python security updates.
+# Builds python/Dockerfile for each Python minor and publishes it to OCIR as
+#   <registry>/<namespace>/ci-base-images:<py>          mutable, moves on every rebuild
+#   <registry>/<namespace>/ci-base-images:<py>-<sha>    immutable, the commit that built it
+# Pull requests build and secret-scan only. The weekly cron rebuilds from main to
+# pick up Debian and Python security updates. The OCIR repo is public, so the
+# consumer (discord-bot's tox legs on a GitHub x86 runner) pulls it anonymously.
 #
-# amd64 only: the consumer is a GitHub x86 runner, not OKE.
+# The push logs in to OCIR with the job's GitHub OIDC token, no stored credential
+# (tnoff/terraform#180); the push identity and the repo's secrets and variables are
+# in tnoff/terraform (oci/ocir-pushers.tf, infra/repos.tf).
+#
+# amd64 only: the consumer is a GitHub x86 runner, not OKE. That is also why the
+# runner is x86 here: native, no QEMU.
 
 on:
   pull_request:
@@ -24,46 +30,46 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    name: Build ${{ matrix.python }}
-    runs-on: ubuntu-26.04
-    permissions:
-      contents: read
-      packages: write
+  check:
+    name: Check ${{ matrix.python }}
+    if: github.event_name == 'pull_request'
     strategy:
       fail-fast: false
       matrix:
         python: ['3.13', '3.14', '3.15']
-    env:
-      IMAGE: ghcr.io/tnoff/ci-base-images
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
+    uses: tnoff/github-workflows/.github/workflows/docker-build-check.yml@adea087c43d56fd13d5b1abf2d5f2ba3e695784d  # docker-build-check-v1.0.0
+    with:
+      context: python
+      dockerfile: python/Dockerfile
+      build_args: PYTHON_VERSION=${{ matrix.python }}
+      platform: linux/amd64
+      runner_labels: '["ubuntu-24.04"]'
 
-      - name: Set up Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
-
-      - name: Log in to GHCR
-        if: github.event_name != 'pull_request'
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build and push
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
-        with:
-          context: python
-          file: python/Dockerfile
-          platforms: linux/amd64
-          build-args: PYTHON_VERSION=${{ matrix.python }}
-          push: ${{ github.event_name != 'pull_request' }}
-          # Weekly rebuilds must pull fresh apt and base layers, not a cache.
-          no-cache: ${{ github.event_name == 'schedule' }}
-          pull: true
-          tags: |
-            ${{ env.IMAGE }}:${{ matrix.python }}
-            ${{ env.IMAGE }}:${{ matrix.python }}-${{ github.sha }}
+  push:
+    name: Push ${{ matrix.python }}
+    if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.13', '3.14', '3.15']
+    permissions:
+      contents: read
+      id-token: write
+    uses: tnoff/github-workflows/.github/workflows/docker-push-oidc.yml@5a6f80dffddfa833301b438ec9b2052d7f2c24f2  # docker-push-oidc-v1.0.0
+    with:
+      context: python
+      dockerfile: python/Dockerfile
+      build_args: PYTHON_VERSION=${{ matrix.python }}
+      platform: linux/amd64
+      runner_labels: '["ubuntu-24.04"]'
+      tag_override: ${{ matrix.python }}
+      # The weekly rebuild must pull fresh apt and base layers, not a cache.
+      cache: ${{ github.event_name != 'schedule' }}
+      oidc_exchange_domain_url: ${{ vars.OIDC_EXCHANGE_DOMAIN_URL }}
+      oidc_exchange_client_id: ${{ vars.OIDC_EXCHANGE_CLIENT_ID }}
+      registry: ${{ vars.OCI_REGISTRY }}
+      namespace: ${{ vars.OCI_NAMESPACE }}
+      repo_name: ${{ vars.OCI_REPO_NAME }}
+    secrets:
+      oidc_exchange_client_secret: ${{ secrets.OIDC_EXCHANGE_CLIENT_SECRET }}
+      oci_tenancy_ocid: ${{ secrets.OCI_TENANCY_OCID }}

@@ -1,0 +1,12 @@
+# Backstage catalog descriptor, discovered from the default branch automatically.
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: ci-base-images
+  description: >-
+    Prebuilt Python CI image (python, git, ffmpeg, tox) for discord-bot's tox run,
+    published to public OCIR for the three supported Python minors. amd64 only.
+spec:
+  type: library
+  owner: group:default/admin
+  lifecycle: production

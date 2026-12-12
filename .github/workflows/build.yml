@@ -3,7 +3,7 @@ name: Build
 # Builds python/Dockerfile for each Python minor and publishes it to OCIR as
 #   <registry>/<namespace>/ci-base-images:<py>          mutable, moves on every rebuild
 #   <registry>/<namespace>/ci-base-images:<py>-<sha>    immutable, the commit that built it
-# Pull requests build and secret-scan only. The weekly cron rebuilds from main to
+# Pull requests are checked by ci.yml (build and secret scan, no push). The weekly cron rebuilds from main to
 # pick up Debian and Python security updates. The OCIR repo is public, so the
 # consumer (discord-bot's tox legs on a GitHub x86 runner) pulls it anonymously.
 #
@@ -15,7 +15,6 @@ name: Build
 # runner is x86 here: native, no QEMU.
 
 on:
-  pull_request:
   push:
     branches: [main]
   schedule:
@@ -24,30 +23,14 @@ on:
 
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
-  check:
-    name: Check ${{ matrix.python }}
-    if: github.event_name == 'pull_request'
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ['3.13', '3.14', '3.15']
-    uses: tnoff/github-workflows/.github/workflows/docker-build-check.yml@adea087c43d56fd13d5b1abf2d5f2ba3e695784d  # docker-build-check-v1.0.0
-    with:
-      context: python
-      dockerfile: python/Dockerfile
-      build_args: PYTHON_VERSION=${{ matrix.python }}
-      platform: linux/amd64
-      runner_labels: '["ubuntu-24.04"]'
-
   push:
     name: Push ${{ matrix.python }}
-    if: github.event_name != 'pull_request'
     strategy:
       fail-fast: false
       matrix:

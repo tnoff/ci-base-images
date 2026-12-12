@@ -1,0 +1,63 @@
+name: CI
+
+# Pull-request checks. Pushes to main and the weekly rebuild are build.yml.
+
+on:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    name: Scan for secrets
+    uses: tnoff/github-workflows/.github/workflows/trufflehog.yml@b56606873ed2a7885779f3106a6beaeda4a30e28  # trufflehog-v1.0.3
+
+  # Builds and secret-scans the image for each Python minor, no push. amd64 only:
+  # the consumer is a GitHub x86 runner, not OKE.
+  build:
+    name: Build and scan ${{ matrix.python }}
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.13', '3.14', '3.15']
+    uses: tnoff/github-workflows/.github/workflows/docker-build-check.yml@adea087c43d56fd13d5b1abf2d5f2ba3e695784d  # docker-build-check-v1.0.0
+    with:
+      context: python
+      dockerfile: python/Dockerfile
+      build_args: PYTHON_VERSION=${{ matrix.python }}
+      platform: linux/amd64
+      runner_labels: '["ubuntu-24.04"]'
+
+  contracts:
+    name: Workflow contracts
+    uses: tnoff/github-workflows/.github/workflows/check-workflow-contracts.yml@adea087c43d56fd13d5b1abf2d5f2ba3e695784d  # check-workflow-contracts-v1.0.0
+
+  result:
+    name: CI result
+    # The single check name for the branch ruleset to require (a skipped required
+    # check scores as success, and matrix leg names are dynamic).
+    if: always()
+    needs: [secrets, build, contracts]
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    steps:
+      - name: Summarise
+        run: |
+          echo "secrets:   ${{ needs.secrets.result }}"
+          echo "build:     ${{ needs.build.result }}"
+          echo "contracts: ${{ needs.contracts.result }}"
+
+      - name: Fail if any job failed
+        if: >-
+          needs.secrets.result == 'failure' || needs.secrets.result == 'cancelled' ||
+          needs.build.result == 'failure' || needs.build.result == 'cancelled' ||
+          needs.contracts.result == 'failure' || needs.contracts.result == 'cancelled'
+        run: |
+          echo "::error::One or more CI jobs did not pass."
+          exit 1

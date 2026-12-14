@@ -8,4 +8,7 @@ RUN apt-get update && \
     apt-get install -y --no-install-recommends aspell aspell-en git && \
     rm -rf /var/lib/apt/lists/*
 
-RUN pip install --no-cache-dir pyspelling
+# pyspelling is pinned in requirements.txt so Renovate reviews a bump; its transitive
+# dependencies still float with each weekly rebuild.
+COPY requirements.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.txt && rm /tmp/requirements.txt

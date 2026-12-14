@@ -17,6 +17,15 @@ Published to OCIR (public, anonymous pull) by `.github/workflows/build.yml` for 
 Rebuilt on every push to `main` and weekly (Monday 03:17 UTC) with `no-cache`,
 so Debian and Python security updates land. Renovate bumps the base image digest.
 
+### Spellcheck variant
+
+`<registry>/<namespace>/ci-base-images:spellcheck` (mutable) and
+`:spellcheck-<sha>` (immutable): `python:3.14-slim-bookworm` plus `aspell`,
+`aspell-en`, `git` and `pyspelling`, for the github-workflows spellcheck job. Built
+and rebuilt on the same schedule as the Python images. A job in it skips
+setup-python, `apt install` and `pip install pyspelling`. Other aspell
+dictionaries are not in it; a repo that needs one stays on the runner-native path.
+
 ## Platform
 
 **amd64 only.** It runs on GitHub x86 runners, not on OKE (ARM64). Do not use it

@@ -45,6 +45,15 @@ jobs:
   # Builds the image locally and runs spellcheck/smoke.sh in it, so a Dockerfile
   # change that breaks pyspelling or aspell fails the PR. build-spellcheck above
   # only proves it builds and is secret-free.
+  build-k8s-lint:
+    name: Build and scan k8s-lint
+    uses: tnoff/github-workflows/.github/workflows/docker-build-check.yml@adea087c43d56fd13d5b1abf2d5f2ba3e695784d  # docker-build-check-v1.0.0
+    with:
+      context: k8s-lint
+      dockerfile: k8s-lint/Dockerfile
+      platform: linux/amd64
+      runner_labels: '["ubuntu-24.04"]'
+
   smoke-spellcheck:
     name: Smoke test spellcheck
     runs-on: ubuntu-24.04
@@ -60,6 +69,24 @@ jobs:
       - name: Run smoke test
         run: docker run --rm --volume "$PWD/spellcheck:/smoke:ro" spellcheck-smoke bash /smoke/smoke.sh
 
+  # Builds the image locally and runs k8s-lint/smoke.sh in it, so a Dockerfile
+  # change that breaks one of the tools fails the PR. build-k8s-lint above only
+  # proves it builds and is secret-free.
+  smoke-k8s-lint:
+    name: Smoke test k8s-lint
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Build
+        run: docker build --tag k8s-lint-smoke k8s-lint
+
+      - name: Run smoke test
+        run: docker run --rm --volume "$PWD/k8s-lint:/smoke:ro" k8s-lint-smoke bash /smoke/smoke.sh
+
   contracts:
     name: Workflow contracts
     uses: tnoff/github-workflows/.github/workflows/check-workflow-contracts.yml@adea087c43d56fd13d5b1abf2d5f2ba3e695784d  # check-workflow-contracts-v1.0.0
@@ -69,7 +96,7 @@ jobs:
     # The single check name for the branch ruleset to require (a skipped required
     # check scores as success, and matrix leg names are dynamic).
     if: always()
-    needs: [secrets, build, build-spellcheck, smoke-spellcheck, contracts]
+    needs: [secrets, build, build-spellcheck, smoke-spellcheck, build-k8s-lint, smoke-k8s-lint, contracts]
     runs-on: ubuntu-26.04
     permissions:
       contents: read
@@ -80,6 +107,8 @@ jobs:
           echo "build:     ${{ needs.build.result }}"
           echo "spellcheck: ${{ needs.build-spellcheck.result }}"
           echo "smoke:     ${{ needs.smoke-spellcheck.result }}"
+          echo "k8s-lint:  ${{ needs.build-k8s-lint.result }}"
+          echo "k8s smoke: ${{ needs.smoke-k8s-lint.result }}"
           echo "contracts: ${{ needs.contracts.result }}"
 
       - name: Fail if any job failed
@@ -88,6 +117,8 @@ jobs:
           needs.build.result == 'failure' || needs.build.result == 'cancelled' ||
           needs.build-spellcheck.result == 'failure' || needs.build-spellcheck.result == 'cancelled' ||
           needs.smoke-spellcheck.result == 'failure' || needs.smoke-spellcheck.result == 'cancelled' ||
+          needs.build-k8s-lint.result == 'failure' || needs.build-k8s-lint.result == 'cancelled' ||
+          needs.smoke-k8s-lint.result == 'failure' || needs.smoke-k8s-lint.result == 'cancelled' ||
           needs.contracts.result == 'failure' || needs.contracts.result == 'cancelled'
         run: |
           echo "::error::One or more CI jobs did not pass."

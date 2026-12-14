@@ -26,6 +26,16 @@ and rebuilt on the same schedule as the Python images. A job in it skips
 setup-python, `apt install` and `pip install pyspelling`. Other aspell
 dictionaries are not in it; a repo that needs one stays on the runner-native path.
 
+### k8s-lint variant
+
+`<registry>/<namespace>/ci-base-images:k8s-lint` (mutable) and `:k8s-lint-<sha>`
+(immutable): `python:3.15-slim-bookworm` plus `kubeconform`, `kube-linter`,
+`conftest`, `kustomize`, `pre-commit` and `git`, for tnoff/docker-apps' `pre-commit`
+and `render` jobs. A job in it skips the release downloads from GitHub, setup-python
+and `pip install pre-commit`. Tool versions are `ARG`s in `k8s-lint/Dockerfile`, kept
+current by Renovate and kept in step with docker-apps' own `k8s-lint-tools` action.
+Hook repos that pre-commit clones (yamllint) are still fetched at run time.
+
 ## Platform
 
 **amd64 only.** It runs on GitHub x86 runners, not on OKE (ARM64). Do not use it

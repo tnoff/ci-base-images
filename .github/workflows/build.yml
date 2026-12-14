@@ -6,6 +6,7 @@ name: Build
 # and the spellcheck variant as
 #   <registry>/<namespace>/ci-base-images:spellcheck        mutable
 #   <registry>/<namespace>/ci-base-images:spellcheck-<sha>  immutable
+# and the docker-apps lint variant as :k8s-lint and :k8s-lint-<sha>.
 # Pull requests are checked by ci.yml (build and secret scan, no push). The weekly cron rebuilds from main to
 # pick up Debian and Python security updates. The OCIR repo is public, so the
 # consumer (discord-bot's tox legs on a GitHub x86 runner) pulls it anonymously.
@@ -105,3 +106,46 @@ jobs:
           set -euo pipefail
           docker pull "$IMAGE"
           docker run --rm --volume "$PWD/spellcheck:/smoke:ro" "$IMAGE" bash /smoke/smoke.sh
+
+  push-k8s-lint:
+    name: Push k8s-lint
+    permissions:
+      contents: read
+      id-token: write
+    uses: tnoff/github-workflows/.github/workflows/docker-push-oidc.yml@5a6f80dffddfa833301b438ec9b2052d7f2c24f2  # docker-push-oidc-v1.0.0
+    with:
+      context: k8s-lint
+      dockerfile: k8s-lint/Dockerfile
+      platform: linux/amd64
+      runner_labels: '["ubuntu-24.04"]'
+      tag_override: k8s-lint
+      # The weekly rebuild must pull fresh apt and base layers, not a cache.
+      cache: ${{ github.event_name != 'schedule' }}
+      oidc_exchange_domain_url: ${{ vars.OIDC_EXCHANGE_DOMAIN_URL }}
+      oidc_exchange_client_id: ${{ vars.OIDC_EXCHANGE_CLIENT_ID }}
+      registry: ${{ vars.OCI_REGISTRY }}
+      namespace: ${{ vars.OCI_NAMESPACE }}
+      repo_name: ${{ vars.OCI_REPO_NAME }}
+    secrets:
+      oidc_exchange_client_secret: ${{ secrets.OIDC_EXCHANGE_CLIENT_SECRET }}
+      oci_tenancy_ocid: ${{ secrets.OCI_TENANCY_OCID }}
+
+  # Same post-push check as smoke-spellcheck, for :k8s-lint-<sha>. A bad weekly
+  # rebuild (a tool release or Debian update) publishes first and fails here.
+  smoke-k8s-lint:
+    name: Smoke test published k8s-lint
+    needs: push-k8s-lint
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Run smoke test in the published image
+        env:
+          IMAGE: ${{ needs.push-k8s-lint.outputs.image }}:${{ needs.push-k8s-lint.outputs.secondary_tag }}
+        run: |
+          set -euo pipefail
+          docker pull "$IMAGE"
+          docker run --rm --volume "$PWD/k8s-lint:/smoke:ro" "$IMAGE" bash /smoke/smoke.sh

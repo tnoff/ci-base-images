@@ -5,7 +5,8 @@ metadata:
   name: ci-base-images
   description: >-
     Prebuilt CI images: Python (python, git, ffmpeg, tox) for discord-bot's tox run,
-    for the three supported Python minors, and a spellcheck image (aspell, pyspelling).
+    for the three supported Python minors, a spellcheck image (aspell, pyspelling), and a
+    k8s-lint image (kubeconform, kube-linter, conftest, kustomize, pre-commit).
     Published to public OCIR. amd64 only.
 spec:
   type: library

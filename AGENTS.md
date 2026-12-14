@@ -9,6 +9,7 @@ in [README.md](README.md).
 |---|---|
 | `python/Dockerfile` | The tox image, built per Python minor via `PYTHON_VERSION` |
 | `spellcheck/Dockerfile` | The spellcheck image (aspell + pyspelling), one tag `:spellcheck` |
+| `spellcheck/smoke.sh` | Smoke test run inside the spellcheck image: in `ci.yml` against a local build, in `build.yml` against the published image |
 | `.github/workflows/ci.yml` | Pull requests: build and secret-scan each minor (no push), `CI result` aggregate |
 | `.github/workflows/build.yml` | Pushes to main and the weekly cron: build and push to OCIR over GitHub OIDC |
 | `.github/workflows/scheduled.yml` | Weekly Renovate and stale-branch cleanup |

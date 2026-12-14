@@ -82,3 +82,26 @@ jobs:
     secrets:
       oidc_exchange_client_secret: ${{ secrets.OIDC_EXCHANGE_CLIENT_SECRET }}
       oci_tenancy_ocid: ${{ secrets.OCI_TENANCY_OCID }}
+
+  # Pulls what was just published (anonymously, the way a consumer does) and runs
+  # the smoke test in it. This is the check that covers the weekly no-cache
+  # rebuild: a bad Debian or pyspelling update publishes first and fails here,
+  # which the failure notifier reports. It does not gate :spellcheck itself; that
+  # would need a test hook in docker-push-oidc.yml.
+  smoke-spellcheck:
+    name: Smoke test published spellcheck
+    needs: push-spellcheck
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Run smoke test in the published image
+        env:
+          IMAGE: ${{ needs.push-spellcheck.outputs.image }}:${{ needs.push-spellcheck.outputs.secondary_tag }}
+        run: |
+          set -euo pipefail
+          docker pull "$IMAGE"
+          docker run --rm --volume "$PWD/spellcheck:/smoke:ro" "$IMAGE" bash /smoke/smoke.sh

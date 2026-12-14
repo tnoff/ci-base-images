@@ -12,6 +12,14 @@
       ],
       "datasourceTemplate": "github-runners",
       "versioningTemplate": "docker"
+    },
+    {
+      "description": "Tool versions baked into k8s-lint/Dockerfile: an `ARG X_VERSION=...` under a `# renovate: datasource=... depName=... [extractVersion=...]` comment, the same shape docker-apps uses for the action these came from.",
+      "customType": "regex",
+      "fileMatch": ["^k8s-lint/Dockerfile$"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)(?: extractVersion=(?<extractVersion>\\S+))?\\nARG \\w+=(?<currentValue>\\S+)"
+      ]
     }
   ]
 }

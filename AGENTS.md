@@ -21,5 +21,7 @@ in [README.md](README.md).
 - **amd64 only.** The consumer is a GitHub x86 runner. Do not use this for anything that runs on OKE (ARM64).
 - **Tags:** `:3.X` is mutable, `:3.X-<sha>` is immutable. Consumers pin the minor. The spellcheck and k8s-lint variants are `:spellcheck` / `:k8s-lint` (and `-<sha>`) in the same OCIR repo (no second repo, so no terraform change).
 - **Changing the Python minors** means changing the matrix in both `ci.yml` and `build.yml`, and discord-bot's `tox.ini`.
+- **Pinned installs:** each image's pip package (`tox`, `pyspelling`, `pre-commit`) is pinned in that image's `requirements.txt`, which Renovate bumps through a PR whose CI builds and smoke-tests it. Transitive dependencies and apt packages still float with the weekly rebuild.
+- **k8s-lint downloads are checksum-verified.** kubeconform, conftest and kustomize against the checksums file in their own release; kube-linter publishes none for its tarball, so `KUBE_LINTER_SHA256` in `k8s-lint/Dockerfile` is pinned by hand. A Renovate bump of `KUBE_LINTER_VERSION` therefore fails the build until that hash is updated (`curl -fsSL <tarball> | sha256sum`), on purpose.
 - **Registry, push identity and this repo's secrets and variables** live in tnoff/terraform (`oci/oci.tf`, `oci/ocir-pushers.tf`, `infra/repos.tf`), not here.
 - Workflows pin tnoff/github-workflows by commit SHA with a `# <workflow>-vX.Y.Z` comment; Renovate moves them.

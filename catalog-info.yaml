@@ -4,8 +4,9 @@ kind: Component
 metadata:
   name: ci-base-images
   description: >-
-    Prebuilt Python CI image (python, git, ffmpeg, tox) for discord-bot's tox run,
-    published to public OCIR for the three supported Python minors. amd64 only.
+    Prebuilt CI images: Python (python, git, ffmpeg, tox) for discord-bot's tox run,
+    for the three supported Python minors, and a spellcheck image (aspell, pyspelling).
+    Published to public OCIR. amd64 only.
 spec:
   type: library
   owner: group:default/admin

@@ -1,5 +1,17 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["github>tnoff/github-workflows//renovate/default-github"],
-  "enabledManagers": ["github-actions", "dockerfile"]
+  "enabledManagers": ["github-actions", "dockerfile", "custom.regex"],
+  "customManagers": [
+    {
+      "description": "Runner image in a reusable-workflow input. The built-in github-actions manager tracks `runs-on: ubuntu-X`, but not a JSON string passed as `runner_labels: '[\"ubuntu-X\"]'`.",
+      "customType": "regex",
+      "fileMatch": ["^\\.github/workflows/[^/]+\\.ya?ml$"],
+      "matchStrings": [
+        "runner_labels:\\s*'\\[\"(?<depName>ubuntu)-(?<currentValue>\\d+\\.\\d+)\"\\]'"
+      ],
+      "datasourceTemplate": "github-runners",
+      "versioningTemplate": "docker"
+    }
+  ]
 }

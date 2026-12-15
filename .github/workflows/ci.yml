@@ -31,7 +31,7 @@ jobs:
       dockerfile: python/Dockerfile
       build_args: PYTHON_VERSION=${{ matrix.python }}
       platform: linux/amd64
-      runner_labels: '["ubuntu-24.04"]'
+      runner_labels: '["ubuntu-26.04"]'
 
   build-spellcheck:
     name: Build and scan spellcheck
@@ -40,7 +40,7 @@ jobs:
       context: spellcheck
       dockerfile: spellcheck/Dockerfile
       platform: linux/amd64
-      runner_labels: '["ubuntu-24.04"]'
+      runner_labels: '["ubuntu-26.04"]'
 
   # Builds the image locally and runs spellcheck/smoke.sh in it, so a Dockerfile
   # change that breaks pyspelling or aspell fails the PR. build-spellcheck above
@@ -52,11 +52,11 @@ jobs:
       context: k8s-lint
       dockerfile: k8s-lint/Dockerfile
       platform: linux/amd64
-      runner_labels: '["ubuntu-24.04"]'
+      runner_labels: '["ubuntu-26.04"]'
 
   smoke-spellcheck:
     name: Smoke test spellcheck
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     steps:
@@ -74,7 +74,7 @@ jobs:
   # proves it builds and is secret-free.
   smoke-k8s-lint:
     name: Smoke test k8s-lint
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     steps:

@@ -18,7 +18,7 @@ ARG KUBE_LINTER_VERSION=0.8.3
 # renovate: datasource=github-releases depName=open-policy-agent/conftest
 ARG CONFTEST_VERSION=0.71.1
 # renovate: datasource=github-releases depName=kubernetes-sigs/kustomize extractVersion=^kustomize/v(?<version>.*)$
-ARG KUSTOMIZE_VERSION=5.7.1
+ARG KUSTOMIZE_VERSION=5.8.3
 
 # bash with pipefail, so a failed checksum in a pipeline fails the build.
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]

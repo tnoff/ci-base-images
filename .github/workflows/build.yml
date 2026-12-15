@@ -48,7 +48,7 @@ jobs:
       dockerfile: python/Dockerfile
       build_args: PYTHON_VERSION=${{ matrix.python }}
       platform: linux/amd64
-      runner_labels: '["ubuntu-24.04"]'
+      runner_labels: '["ubuntu-26.04"]'
       # Gates the push: the built image must pass this before it is pushed, so a
       # bad rebuild cannot move the :3.X tag.
       test_command: |
@@ -76,7 +76,7 @@ jobs:
       context: spellcheck
       dockerfile: spellcheck/Dockerfile
       platform: linux/amd64
-      runner_labels: '["ubuntu-24.04"]'
+      runner_labels: '["ubuntu-26.04"]'
       # Gates the push on the image's own smoke test, so a bad rebuild cannot move
       # :spellcheck.
       test_command: docker run --rm --volume "$PWD/spellcheck:/smoke:ro" "$IMAGE" bash /smoke/smoke.sh
@@ -99,7 +99,7 @@ jobs:
   smoke-spellcheck:
     name: Smoke test published spellcheck
     needs: push-spellcheck
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     steps:
@@ -124,7 +124,7 @@ jobs:
       context: k8s-lint
       dockerfile: k8s-lint/Dockerfile
       platform: linux/amd64
-      runner_labels: '["ubuntu-24.04"]'
+      runner_labels: '["ubuntu-26.04"]'
       # Gates the push on the image's own smoke test, so a bad rebuild cannot move
       # :k8s-lint.
       test_command: docker run --rm --volume "$PWD/k8s-lint:/smoke:ro" "$IMAGE" bash /smoke/smoke.sh
@@ -144,7 +144,7 @@ jobs:
   smoke-k8s-lint:
     name: Smoke test published k8s-lint
     needs: push-k8s-lint
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     steps:

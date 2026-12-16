@@ -133,7 +133,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: tnoff/github-workflows/.github/workflows/docker-push-oidc.yml@5394575b8cd018a7f63a8b7c0fd869dac042e5b8  # docker-push-oidc-v1.1.0
+    uses: tnoff/github-workflows/.github/workflows/docker-push-oidc.yml@6dd2d4e22da110e8823a91bd8530fcdc31475526  # docker-push-oidc-v1.2.0
     with:
       context: python
       dockerfile: python/Dockerfile
@@ -164,7 +164,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: tnoff/github-workflows/.github/workflows/docker-push-oidc.yml@5394575b8cd018a7f63a8b7c0fd869dac042e5b8  # docker-push-oidc-v1.1.0
+    uses: tnoff/github-workflows/.github/workflows/docker-push-oidc.yml@6dd2d4e22da110e8823a91bd8530fcdc31475526  # docker-push-oidc-v1.2.0
     with:
       context: spellcheck
       dockerfile: spellcheck/Dockerfile
@@ -214,7 +214,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: tnoff/github-workflows/.github/workflows/docker-push-oidc.yml@5394575b8cd018a7f63a8b7c0fd869dac042e5b8  # docker-push-oidc-v1.1.0
+    uses: tnoff/github-workflows/.github/workflows/docker-push-oidc.yml@6dd2d4e22da110e8823a91bd8530fcdc31475526  # docker-push-oidc-v1.2.0
     with:
       context: k8s-lint
       dockerfile: k8s-lint/Dockerfile
@@ -269,7 +269,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: tnoff/github-workflows/.github/workflows/techdocs-publish-oidc.yml@717d50d682ec44c1e8a7b73e18f12a90735cc4d8  # techdocs-publish-oidc-v1.1.2
+    uses: tnoff/github-workflows/.github/workflows/techdocs-publish-oidc.yml@73ae0b68c09a87e2aebb27b8233602b3fbf289df  # techdocs-publish-oidc-v1.1.3
     with:
       entity_ref: default/Component/ci-base-images
       techdocs_bucket_name: backstage_techdocs

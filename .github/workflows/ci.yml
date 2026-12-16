@@ -111,7 +111,7 @@ jobs:
       fail-fast: false
       matrix:
         python: ['3.13', '3.14', '3.15']
-    uses: tnoff/github-workflows/.github/workflows/docker-build-check.yml@adea087c43d56fd13d5b1abf2d5f2ba3e695784d  # docker-build-check-v1.0.0
+    uses: tnoff/github-workflows/.github/workflows/docker-build-check.yml@6dd2d4e22da110e8823a91bd8530fcdc31475526  # docker-build-check-v1.1.0
     with:
       context: python
       dockerfile: python/Dockerfile
@@ -123,7 +123,7 @@ jobs:
     name: Build and scan spellcheck
     needs: changes
     if: needs.changes.outputs.spellcheck == 'true'
-    uses: tnoff/github-workflows/.github/workflows/docker-build-check.yml@adea087c43d56fd13d5b1abf2d5f2ba3e695784d  # docker-build-check-v1.0.0
+    uses: tnoff/github-workflows/.github/workflows/docker-build-check.yml@6dd2d4e22da110e8823a91bd8530fcdc31475526  # docker-build-check-v1.1.0
     with:
       context: spellcheck
       dockerfile: spellcheck/Dockerfile
@@ -134,7 +134,7 @@ jobs:
     name: Build and scan k8s-lint
     needs: changes
     if: needs.changes.outputs.k8s_lint == 'true'
-    uses: tnoff/github-workflows/.github/workflows/docker-build-check.yml@adea087c43d56fd13d5b1abf2d5f2ba3e695784d  # docker-build-check-v1.0.0
+    uses: tnoff/github-workflows/.github/workflows/docker-build-check.yml@6dd2d4e22da110e8823a91bd8530fcdc31475526  # docker-build-check-v1.1.0
     with:
       context: k8s-lint
       dockerfile: k8s-lint/Dockerfile

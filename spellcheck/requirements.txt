@@ -1,1 +1,1 @@
-pyspelling==2.14
+pyspelling==2.14.1

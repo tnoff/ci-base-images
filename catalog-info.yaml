@@ -3,6 +3,8 @@ apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
   name: ci-base-images
+  annotations:
+    backstage.io/techdocs-ref: dir:.
   description: >-
     Prebuilt CI images: Python (python, git, ffmpeg, tox) for discord-bot's tox run,
     for the three supported Python minors, a spellcheck image (aspell, pyspelling), and a

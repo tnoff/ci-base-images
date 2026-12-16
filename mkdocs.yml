@@ -1,0 +1,9 @@
+site_name: 'ci-base-images'
+site_description: 'Prebuilt CI images: the tox Python images, spellcheck and k8s-lint'
+
+nav:
+  - Home: README.md
+  - Agents/Conventions: AGENTS.md
+
+plugins:
+  - techdocs-core

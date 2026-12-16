@@ -1,0 +1,280 @@
+name: CD
+
+# Publishes the images to OCIR. One file for every way an image gets published, with a `scope` step deciding what to do:
+#
+#   push to main         only the images whose directory changed (python/, spellcheck/, k8s-lint/), and the TechDocs
+#                        when the docs changed. The mirror runs on every push.
+#   weekly cron          every image, with no build cache, to pick up Debian and Python security updates. The weekly
+#                        rebuild is a publish, not a maintenance task, so it lives here rather than in
+#                        scheduled.yml: the same push jobs would otherwise be copied into two files.
+#   manual run           every image and the docs (the cache stays on, like a push).
+#
+# This replaces build.yml, which rebuilt and pushed all three images on every merge, whatever changed. It also adds the
+# mirror (mirror.yml never existed here) and the TechDocs publish. There is no VERSION in this repo: an image is
+# published when its inputs change or on the weekly rebuild, and `:<tag>-<sha>` names the commit that built it.
+#
+# Published to OCIR as
+#   <registry>/<namespace>/ci-base-images:<py>          mutable, moves on every rebuild
+#   <registry>/<namespace>/ci-base-images:<py>-<sha>    immutable, the commit that built it
+# and the spellcheck variant as
+#   <registry>/<namespace>/ci-base-images:spellcheck        mutable
+#   <registry>/<namespace>/ci-base-images:spellcheck-<sha>  immutable
+# and the docker-apps lint variant as :k8s-lint and :k8s-lint-<sha>.
+# Pull requests are checked by ci.yml (build and secret scan, no push). The OCIR repo is public, so the consumer
+# (discord-bot's tox legs on a GitHub x86 runner) pulls it anonymously.
+#
+# The push logs in to OCIR with the job's GitHub OIDC token, no stored credential (tnoff/terraform#180); the push
+# identity and the repo's secrets and variables are in tnoff/terraform (oci/ocir-pushers.tf, infra/repos.tf).
+#
+# amd64 only: the consumer is a GitHub x86 runner, not OKE. That is also why the runner is x86 here: native, no QEMU.
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+# One run at a time, none cancelled: a push must not cancel a half-published weekly rebuild.
+concurrency:
+  group: cd
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  mirror:
+    name: Scope and mirror
+    runs-on: ubuntu-26.04
+    outputs:
+      python: ${{ steps.scope.outputs.python }}
+      spellcheck: ${{ steps.scope.outputs.spellcheck }}
+      k8s_lint: ${{ steps.scope.outputs.k8s_lint }}
+      docs: ${{ steps.scope.outputs.docs }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # A job cannot filter on `paths:`, so decide here. A push whose previous head is not in the clone (a force push)
+      # does everything, because a build that did not need to happen costs minutes and one that silently did not happen
+      # leaves a published tag stale. The weekly cron rebuilds every image and has no docs to publish.
+      #
+      #   python      python/ changed
+      #   spellcheck  spellcheck/ changed
+      #   k8s_lint    k8s-lint/ changed
+      #   docs        docs/, mkdocs.yml, catalog-info.yaml or a root page docs/ symlinks to (README, AGENTS) changed
+      - name: Scope of the run
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          python=true
+          spellcheck=true
+          k8s_lint=true
+          docs=true
+          if [ "${EVENT_NAME}" = "schedule" ]; then
+            docs=false
+          elif [ "${EVENT_NAME}" = "push" ] && git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            files="$(git diff --name-only "${BEFORE}" "${AFTER}")"
+            python=false
+            spellcheck=false
+            k8s_lint=false
+            docs=false
+            if printf '%s\n' "${files}" | grep -qE '^python/'; then
+              python=true
+            fi
+            if printf '%s\n' "${files}" | grep -qE '^spellcheck/'; then
+              spellcheck=true
+            fi
+            if printf '%s\n' "${files}" | grep -qE '^k8s-lint/'; then
+              k8s_lint=true
+            fi
+            if printf '%s\n' "${files}" | grep -qE '^(docs/|mkdocs\.yml$|catalog-info\.yaml$|README\.md$|AGENTS\.md$)'; then
+              docs=true
+            fi
+          fi
+          echo "python: ${python}"
+          echo "spellcheck: ${spellcheck}"
+          echo "k8s_lint: ${k8s_lint}"
+          echo "docs: ${docs}"
+          {
+            echo "python=${python}"
+            echo "spellcheck=${spellcheck}"
+            echo "k8s_lint=${k8s_lint}"
+            echo "docs=${docs}"
+          } >> "$GITHUB_OUTPUT"
+
+      # Ask fleet-mirror (tnoff/github-workflows) to push this repo to its GitLab copy now, instead of at the next
+      # hourly sweep, which still runs and backstops a dropped dispatch. Not on the weekly cron: nothing new to mirror.
+      # The GitLab token lives on github-workflows only, so this holds nothing but the tnoff-ci App credentials. It
+      # never fails a merge (fail_on_error defaults false).
+      - name: Mirror to GitLab
+        if: ${{ !cancelled() && github.event_name != 'schedule' }}
+        uses: tnoff/github-workflows/actions/mirror-dispatch@be837b32597f9024bac434524b8e1c2dd7264fb8  # action-mirror-dispatch-v1.0.0
+        with:
+          app_client_id: ${{ secrets.CI_APP_CLIENT_ID }}
+          app_private_key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+
+  push:
+    name: Push ${{ matrix.python }}
+    needs: mirror
+    if: ${{ !cancelled() && needs.mirror.outputs.python == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.13', '3.14', '3.15']
+    permissions:
+      contents: read
+      id-token: write
+    uses: tnoff/github-workflows/.github/workflows/docker-push-oidc.yml@5394575b8cd018a7f63a8b7c0fd869dac042e5b8  # docker-push-oidc-v1.1.0
+    with:
+      context: python
+      dockerfile: python/Dockerfile
+      build_args: PYTHON_VERSION=${{ matrix.python }}
+      platform: linux/amd64
+      runner_labels: '["ubuntu-26.04"]'
+      # Gates the push: the built image must pass this before it is pushed, so a
+      # bad rebuild cannot move the :3.X tag.
+      test_command: |
+        docker run --rm --env "WANT=${{ matrix.python }}" "$IMAGE" python -c 'import os, sys; assert "%d.%d" % sys.version_info[:2] == os.environ["WANT"], sys.version'
+        docker run --rm "$IMAGE" sh -c 'tox --version >/dev/null && git --version && ffmpeg -version >/dev/null && gcc --version >/dev/null'
+      tag_override: ${{ matrix.python }}
+      # The weekly rebuild must pull fresh apt and base layers, not a cache.
+      cache: ${{ github.event_name != 'schedule' }}
+      oidc_exchange_domain_url: ${{ vars.OIDC_EXCHANGE_DOMAIN_URL }}
+      oidc_exchange_client_id: ${{ vars.OIDC_EXCHANGE_CLIENT_ID }}
+      registry: ${{ vars.OCI_REGISTRY }}
+      namespace: ${{ vars.OCI_NAMESPACE }}
+      repo_name: ${{ vars.OCI_REPO_NAME }}
+    secrets:
+      oidc_exchange_client_secret: ${{ secrets.OIDC_EXCHANGE_CLIENT_SECRET }}
+      oci_tenancy_ocid: ${{ secrets.OCI_TENANCY_OCID }}
+
+  push-spellcheck:
+    name: Push spellcheck
+    needs: mirror
+    if: ${{ !cancelled() && needs.mirror.outputs.spellcheck == 'true' }}
+    permissions:
+      contents: read
+      id-token: write
+    uses: tnoff/github-workflows/.github/workflows/docker-push-oidc.yml@5394575b8cd018a7f63a8b7c0fd869dac042e5b8  # docker-push-oidc-v1.1.0
+    with:
+      context: spellcheck
+      dockerfile: spellcheck/Dockerfile
+      platform: linux/amd64
+      runner_labels: '["ubuntu-26.04"]'
+      # Gates the push on the image's own smoke test, so a bad rebuild cannot move
+      # :spellcheck.
+      test_command: docker run --rm --volume "$PWD/spellcheck:/smoke:ro" "$IMAGE" bash /smoke/smoke.sh
+      tag_override: spellcheck
+      # The weekly rebuild must pull fresh apt and base layers, not a cache.
+      cache: ${{ github.event_name != 'schedule' }}
+      oidc_exchange_domain_url: ${{ vars.OIDC_EXCHANGE_DOMAIN_URL }}
+      oidc_exchange_client_id: ${{ vars.OIDC_EXCHANGE_CLIENT_ID }}
+      registry: ${{ vars.OCI_REGISTRY }}
+      namespace: ${{ vars.OCI_NAMESPACE }}
+      repo_name: ${{ vars.OCI_REPO_NAME }}
+    secrets:
+      oidc_exchange_client_secret: ${{ secrets.OIDC_EXCHANGE_CLIENT_SECRET }}
+      oci_tenancy_ocid: ${{ secrets.OCI_TENANCY_OCID }}
+
+  # Pulls what was just published (anonymously, the way a consumer does) and runs
+  # the smoke test again. The push is already gated on the same test, run against
+  # the local build (test_command above); this checks the artifact a consumer
+  # really gets, including that the public pull works without credentials.
+  smoke-spellcheck:
+    name: Smoke test published spellcheck
+    needs: push-spellcheck
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Run smoke test in the published image
+        env:
+          IMAGE: ${{ needs.push-spellcheck.outputs.image }}:${{ needs.push-spellcheck.outputs.secondary_tag }}
+        run: |
+          set -euo pipefail
+          docker pull "$IMAGE"
+          docker run --rm --volume "$PWD/spellcheck:/smoke:ro" "$IMAGE" bash /smoke/smoke.sh
+
+  push-k8s-lint:
+    name: Push k8s-lint
+    needs: mirror
+    if: ${{ !cancelled() && needs.mirror.outputs.k8s_lint == 'true' }}
+    permissions:
+      contents: read
+      id-token: write
+    uses: tnoff/github-workflows/.github/workflows/docker-push-oidc.yml@5394575b8cd018a7f63a8b7c0fd869dac042e5b8  # docker-push-oidc-v1.1.0
+    with:
+      context: k8s-lint
+      dockerfile: k8s-lint/Dockerfile
+      platform: linux/amd64
+      runner_labels: '["ubuntu-26.04"]'
+      # Gates the push on the image's own smoke test, so a bad rebuild cannot move
+      # :k8s-lint.
+      test_command: docker run --rm --volume "$PWD/k8s-lint:/smoke:ro" "$IMAGE" bash /smoke/smoke.sh
+      tag_override: k8s-lint
+      # The weekly rebuild must pull fresh apt and base layers, not a cache.
+      cache: ${{ github.event_name != 'schedule' }}
+      oidc_exchange_domain_url: ${{ vars.OIDC_EXCHANGE_DOMAIN_URL }}
+      oidc_exchange_client_id: ${{ vars.OIDC_EXCHANGE_CLIENT_ID }}
+      registry: ${{ vars.OCI_REGISTRY }}
+      namespace: ${{ vars.OCI_NAMESPACE }}
+      repo_name: ${{ vars.OCI_REPO_NAME }}
+    secrets:
+      oidc_exchange_client_secret: ${{ secrets.OIDC_EXCHANGE_CLIENT_SECRET }}
+      oci_tenancy_ocid: ${{ secrets.OCI_TENANCY_OCID }}
+
+  # Same post-publish check as smoke-spellcheck, for :k8s-lint-<sha>.
+  smoke-k8s-lint:
+    name: Smoke test published k8s-lint
+    needs: push-k8s-lint
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Run smoke test in the published image
+        env:
+          IMAGE: ${{ needs.push-k8s-lint.outputs.image }}:${{ needs.push-k8s-lint.outputs.secondary_tag }}
+        run: |
+          set -euo pipefail
+          docker pull "$IMAGE"
+          docker run --rm --volume "$PWD/k8s-lint:/smoke:ro" "$IMAGE" bash /smoke/smoke.sh
+
+  # Builds this repo's mkdocs.yml + docs/ with @techdocs/cli and publishes to the S3-compatible TechDocs bucket. The
+  # backstage backend runs with techdocs.builder: external because it has no Docker, so something else has to build
+  # and publish -- see docker-apps + tnoff/backstage#20.
+  #
+  # Publishes with a short-lived OCI token from this job's GitHub OIDC identity, not a stored S3 key
+  # (tnoff/terraform#217). OCI maps this repo's push to main to the user that may write only its own
+  # default/component/ prefix in the TechDocs bucket (tnoff/terraform oci/techdocs-publishers.tf); for this repo that
+  # is the same user that pushes the images, with the TechDocs policy added.
+  techdocs:
+    name: Publish TechDocs
+    needs: mirror
+    if: needs.mirror.outputs.docs == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    uses: tnoff/github-workflows/.github/workflows/techdocs-publish-oidc.yml@717d50d682ec44c1e8a7b73e18f12a90735cc4d8  # techdocs-publish-oidc-v1.1.2
+    with:
+      entity_ref: default/Component/ci-base-images
+      techdocs_bucket_name: backstage_techdocs
+      oidc_exchange_domain_url: ${{ vars.OIDC_EXCHANGE_DOMAIN_URL }}
+      oidc_exchange_client_id: ${{ vars.OIDC_EXCHANGE_CLIENT_ID }}
+    secrets:
+      oidc_exchange_client_secret: ${{ secrets.OIDC_EXCHANGE_CLIENT_SECRET }}
+      oci_tenancy_ocid: ${{ secrets.OCI_TENANCY_OCID }}

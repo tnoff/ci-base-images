@@ -9,7 +9,7 @@ Python repos, so an image does not pay off there. See tnoff/terraform#375.
 
 ## Tags
 
-Published to OCIR (public, anonymous pull) by `.github/workflows/build.yml` for Python 3.13, 3.14 and 3.15:
+Published to OCIR (public, anonymous pull) by `.github/workflows/cd.yml` for Python 3.13, 3.14 and 3.15:
 
 - `<registry>/<namespace>/ci-base-images:3.X` is mutable and moves on every rebuild.
 - `<registry>/<namespace>/ci-base-images:3.X-<sha>` is immutable, the commit that built it.

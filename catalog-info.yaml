@@ -12,5 +12,6 @@ metadata:
     Published to public OCIR. amd64 only.
 spec:
   type: library
+  system: shared-libraries
   owner: group:default/admin
   lifecycle: production

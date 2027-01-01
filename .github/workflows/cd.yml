@@ -296,7 +296,7 @@ jobs:
   smoke-k8s-tools:
     name: Smoke test published k8s-tools
     needs: push-k8s-tools
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-26.04-arm
     permissions:
       contents: read
     steps:

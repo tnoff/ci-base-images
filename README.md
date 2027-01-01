@@ -36,10 +36,23 @@ and `pip install pre-commit`. Tool versions are `ARG`s in `k8s-lint/Dockerfile`,
 current by Renovate and kept in step with docker-apps' own `k8s-lint-tools` action.
 Hook repos that pre-commit clones (yamllint) are still fetched at run time.
 
+### k8s-tools variant (runs on OKE, linux/arm64)
+
+`<registry>/<namespace>/ci-base-images:k8s-tools` (mutable) and `:k8s-tools-<sha>`
+(immutable): `alpine` plus `bash`, `jq` and a checksum-verified `kubectl`, for the
+post-deploy smoke Jobs in tnoff/docker-apps (`smoke/*`). It replaces `docker.io/alpine/k8s`,
+a ~600 MB bundle of Go CLIs of which those scripts use only `kubectl` (about 74 MB here), so
+the scanner's Go stdlib findings drop with it. Built and rebuilt on the same schedule as the
+others. `kubectl` is pinned to the cluster's minor (`KUBECTL_VERSION` in
+`k8s-tools/Dockerfile`; Renovate proposes patch bumps only). When the OKE version moves
+(tnoff/terraform DEVELOPMENT.md, "OKE version bumps"), bump that minor by hand.
+
 ## Platform
 
-**amd64 only.** It runs on GitHub x86 runners, not on OKE (ARM64). Do not use it
-for anything that deploys to the cluster.
+**amd64 only, except `:k8s-tools`.** The Python, spellcheck and k8s-lint images run on GitHub x86
+runners, not on OKE (ARM64); do not use them for anything that deploys to the cluster.
+`:k8s-tools` is the opposite: it is **linux/arm64**, built natively on an arm64 runner, and is
+meant for the cluster.
 
 ## Notes
 

@@ -22,9 +22,10 @@ jobs:
   #   python      python/            (the tox image, one build per Python minor)
   #   spellcheck  spellcheck/
   #   k8s_lint    k8s-lint/
+  #   k8s_tools   k8s-tools/
   #   workflows   .github/
   #
-  # A change to this file or to cd.yml builds all three: those hold the build arguments and the matrix, so an edit
+  # A change to this file or to cd.yml builds all of them: those hold the build arguments and the matrix, so an edit
   # there is not proven by a build of one image. This is an ALLOW-list: a path not named here builds nothing, so a new
   # image directory must be added. The secret scan is not gated at all: a committed token is exactly what a docs-only
   # PR can carry.
@@ -43,6 +44,7 @@ jobs:
       python: ${{ steps.filter.outputs.python }}
       spellcheck: ${{ steps.filter.outputs.spellcheck }}
       k8s_lint: ${{ steps.filter.outputs.k8s_lint }}
+      k8s_tools: ${{ steps.filter.outputs.k8s_tools }}
       workflows: ${{ steps.filter.outputs.workflows }}
     steps:
       - name: Checkout
@@ -75,6 +77,7 @@ jobs:
           flag python "^(python/|${build_wf})"
           flag spellcheck "^(spellcheck/|${build_wf})"
           flag k8s_lint "^(k8s-lint/|${build_wf})"
+          flag k8s_tools "^(k8s-tools/|${build_wf})"
           flag workflows '^\.github/'
 
   # Secret scan and workflow contracts in one job (composite actions, so one runner and one checkout).
@@ -142,6 +145,18 @@ jobs:
       platform: linux/amd64
       runner_labels: '["ubuntu-26.04"]'
 
+  # k8s-tools runs on OKE, so it builds for linux/arm64 on a native arm64 runner (unlike the amd64 images above).
+  build-k8s-tools:
+    name: Build and scan k8s-tools
+    needs: changes
+    if: needs.changes.outputs.k8s_tools == 'true'
+    uses: tnoff/github-workflows/.github/workflows/docker-build-check.yml@6dd2d4e22da110e8823a91bd8530fcdc31475526  # docker-build-check-v1.1.0
+    with:
+      context: k8s-tools
+      dockerfile: k8s-tools/Dockerfile
+      platform: linux/arm64
+      runner_labels: '["ubuntu-24.04-arm"]'
+
   # Builds the image locally and runs spellcheck/smoke.sh in it, so a Dockerfile change that breaks pyspelling or
   # aspell fails the PR. build-spellcheck above only proves it builds and is secret-free.
   smoke-spellcheck:
@@ -180,12 +195,30 @@ jobs:
       - name: Run smoke test
         run: docker run --rm --volume "$PWD/k8s-lint:/smoke:ro" k8s-lint-smoke bash /smoke/smoke.sh
 
+  # Same, for k8s-tools/smoke.sh, natively on arm64 (WANT_ARCH fails it if the build is not).
+  smoke-k8s-tools:
+    name: Smoke test k8s-tools
+    needs: changes
+    if: needs.changes.outputs.k8s_tools == 'true'
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Build
+        run: docker build --tag k8s-tools-smoke k8s-tools
+
+      - name: Run smoke test
+        run: docker run --rm --env WANT_ARCH=aarch64 --volume "$PWD/k8s-tools:/smoke:ro" k8s-tools-smoke bash /smoke/smoke.sh
+
   result:
     name: CI result
     # The single check name for the branch ruleset to require (a skipped required check scores as success, and matrix
     # leg names are dynamic). This job always runs and its name never changes.
     if: always()
-    needs: [changes, checks, build, build-spellcheck, smoke-spellcheck, build-k8s-lint, smoke-k8s-lint]
+    needs: [changes, checks, build, build-spellcheck, smoke-spellcheck, build-k8s-lint, smoke-k8s-lint, build-k8s-tools, smoke-k8s-tools]
     # 1 vCPU runner, listed at about a third of the per-minute rate: this job only reads a git diff or aggregates results (docker-apps#1872).
     runs-on: ubuntu-slim
     permissions:
@@ -200,6 +233,8 @@ jobs:
           echo "smoke-spellcheck: ${{ needs.smoke-spellcheck.result }}"
           echo "build-k8s-lint:  ${{ needs.build-k8s-lint.result }}"
           echo "smoke-k8s-lint:  ${{ needs.smoke-k8s-lint.result }}"
+          echo "build-k8s-tools: ${{ needs.build-k8s-tools.result }}"
+          echo "smoke-k8s-tools: ${{ needs.smoke-k8s-tools.result }}"
 
       - name: Fail if any job failed
         # `skipped` is deliberately allowed: a PR that touches one image skips the others, which is the intended
@@ -211,7 +246,9 @@ jobs:
           needs.build-spellcheck.result == 'failure' || needs.build-spellcheck.result == 'cancelled' ||
           needs.smoke-spellcheck.result == 'failure' || needs.smoke-spellcheck.result == 'cancelled' ||
           needs.build-k8s-lint.result == 'failure' || needs.build-k8s-lint.result == 'cancelled' ||
-          needs.smoke-k8s-lint.result == 'failure' || needs.smoke-k8s-lint.result == 'cancelled'
+          needs.smoke-k8s-lint.result == 'failure' || needs.smoke-k8s-lint.result == 'cancelled' ||
+          needs.build-k8s-tools.result == 'failure' || needs.build-k8s-tools.result == 'cancelled' ||
+          needs.smoke-k8s-tools.result == 'failure' || needs.smoke-k8s-tools.result == 'cancelled'
         run: |
           echo "::error::One or more CI jobs did not pass."
           exit 1

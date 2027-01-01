@@ -1,4 +1,4 @@
-FROM python:3.15-slim-bookworm
+FROM python:3.15-slim-bookworm@sha256:d774b04182cb28e408cc2857045ca7de23fcd4e813e901ea7c7038c0f43c8017
 
 # Spellcheck CI image: aspell, its English dictionary and pyspelling, so the
 # github-workflows spellcheck job skips setup-python, apt and pip. git is here

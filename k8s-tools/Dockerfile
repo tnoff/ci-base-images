@@ -31,6 +31,11 @@ FROM alpine:3.23
 # bash: the smoke scripts are bash. jq: hathor's post-deploy.sh. ca-certificates: kubectl
 # calls out to the API server with the in-cluster CA, but a future script may fetch over https.
 # The rest of what the scripts use (date, tail, tr, grep, sleep, timeout) is busybox.
-RUN apk add --no-cache bash jq ca-certificates
+#
+# `apk upgrade` first: the alpine image tag lags the Alpine package repos (alpine:3.23 shipped
+# busybox r30 and OpenSSL 3.5.9 while the repos had r34 and 3.5.10), and the scanner reports
+# those as HIGH (busybox, ssl_client, libssl3, libcrypto3). The weekly no-cache rebuild keeps it
+# current.
+RUN apk upgrade --no-cache && apk add --no-cache bash jq ca-certificates
 
 COPY --from=fetch /out-kubectl /usr/local/bin/kubectl

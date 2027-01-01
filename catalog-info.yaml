@@ -11,7 +11,9 @@ metadata:
     k8s-lint image (kubeconform, kube-linter, conftest, kustomize, pre-commit).
     Published to public OCIR. amd64 only.
 spec:
-  type: library
+  # Not a library and not deployed: CI jobs in other repos run their tests and linters inside these
+  # images (amd64, GitHub runners only), so the type says it is test tooling.
+  type: test-image
   system: shared-libraries
   owner: group:default/admin
   lifecycle: production

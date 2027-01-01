@@ -20,7 +20,7 @@ name: CD
 #   <registry>/<namespace>/ci-base-images:spellcheck        mutable
 #   <registry>/<namespace>/ci-base-images:spellcheck-<sha>  immutable
 # and the docker-apps lint variant as :k8s-lint and :k8s-lint-<sha>,
-# and the in-cluster smoke-job tools variant as :k8s-tools and :k8s-tools-<sha> (linux/arm64).
+# and the in-cluster smoke-job tools variant as :k8s-tools and :k8s-tools-<sha> (linux/arm64), whose tag docker-apps then pins through an image-bump PR.
 # Pull requests are checked by ci.yml (build and secret scan, no push). The OCIR repo is public, so the consumer
 # (discord-bot's tox legs on a GitHub x86 runner) pulls it anonymously.
 #
@@ -310,6 +310,23 @@ jobs:
           set -euo pipefail
           docker pull "$IMAGE"
           docker run --rm --env WANT_ARCH=aarch64 --volume "$PWD/k8s-tools:/smoke:ro" "$IMAGE" bash /smoke/smoke.sh
+
+  # Asks docker-apps to move its k8s-tools pin to the tag just published, so the cluster's smoke Jobs follow every
+  # rebuild (including the weekly one, which is how OS and apk security updates reach them). Only k8s-tools: the other
+  # images are CI-only and pinned nowhere in the cluster. It waits for the post-publish smoke test, so a published image
+  # that does not work anywhere never gets a PR. The receiver is `ci-base-images-k8s-tools` in docker-apps' cd.yml
+  # (the source name is a contract with it). A failed dispatch does not fail this run: the image is already pushed.
+  bump-k8s-tools:
+    name: Trigger docker-apps bump
+    needs: [push-k8s-tools, smoke-k8s-tools]
+    uses: tnoff/github-workflows/.github/workflows/trigger-bump-dispatch.yml@9db1100b7ef5d23894d185defefec95d3d12bbda  # trigger-bump-dispatch-v1.1.1
+    with:
+      bump_source: ci-base-images-k8s-tools
+      image: ${{ needs.push-k8s-tools.outputs.image }}
+      image_tag: ${{ needs.push-k8s-tools.outputs.secondary_tag }}
+    secrets:
+      app_client_id: ${{ secrets.CI_APP_CLIENT_ID }}
+      app_private_key: ${{ secrets.CI_APP_PRIVATE_KEY }}
 
   # Builds this repo's mkdocs.yml + docs/ with @techdocs/cli and publishes to the S3-compatible TechDocs bucket. The
   # backstage backend runs with techdocs.builder: external because it has no Docker, so something else has to build

@@ -46,6 +46,8 @@ the scanner's Go stdlib findings drop with it. Built and rebuilt on the same sch
 others. `kubectl` is pinned to the cluster's minor (`KUBECTL_VERSION` in
 `k8s-tools/Dockerfile`; Renovate proposes patch bumps only). When the OKE version moves
 (tnoff/terraform DEVELOPMENT.md, "OKE version bumps"), bump that minor by hand.
+After every publish (push or the weekly rebuild) `cd.yml` dispatches `bump-image-pin` with source
+`ci-base-images-k8s-tools`, and docker-apps opens a PR moving its `k8s-tools-<sha>` pin.
 
 ## Platform
 

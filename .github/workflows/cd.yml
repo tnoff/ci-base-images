@@ -2,7 +2,7 @@ name: CD
 
 # Publishes the images to OCIR. One file for every way an image gets published, with a `scope` step deciding what to do:
 #
-#   push to main         only the images whose directory changed (python/, spellcheck/, k8s-lint/), and the TechDocs
+#   push to main         only the images whose directory changed (python/, spellcheck/, k8s-lint/, k8s-tools/), and the TechDocs
 #                        when the docs changed. The mirror runs on every push.
 #   weekly cron          every image, with no build cache, to pick up Debian and Python security updates. The weekly
 #                        rebuild is a publish, not a maintenance task, so it lives here rather than in
@@ -19,14 +19,16 @@ name: CD
 # and the spellcheck variant as
 #   <registry>/<namespace>/ci-base-images:spellcheck        mutable
 #   <registry>/<namespace>/ci-base-images:spellcheck-<sha>  immutable
-# and the docker-apps lint variant as :k8s-lint and :k8s-lint-<sha>.
+# and the docker-apps lint variant as :k8s-lint and :k8s-lint-<sha>,
+# and the in-cluster smoke-job tools variant as :k8s-tools and :k8s-tools-<sha> (linux/arm64).
 # Pull requests are checked by ci.yml (build and secret scan, no push). The OCIR repo is public, so the consumer
 # (discord-bot's tox legs on a GitHub x86 runner) pulls it anonymously.
 #
 # The push logs in to OCIR with the job's GitHub OIDC token, no stored credential (tnoff/terraform#180); the push
 # identity and the repo's secrets and variables are in tnoff/terraform (oci/ocir-pushers.tf, infra/repos.tf).
 #
-# amd64 only: the consumer is a GitHub x86 runner, not OKE. That is also why the runner is x86 here: native, no QEMU.
+# amd64 only, EXCEPT :k8s-tools: the consumers of the other images are GitHub x86 runners, so they build on x86 natively
+# (no QEMU). :k8s-tools runs on OKE (arm64), so it builds on a native arm64 runner (the docker-push-oidc default).
 
 on:
   push:
@@ -51,6 +53,7 @@ jobs:
       python: ${{ steps.scope.outputs.python }}
       spellcheck: ${{ steps.scope.outputs.spellcheck }}
       k8s_lint: ${{ steps.scope.outputs.k8s_lint }}
+      k8s_tools: ${{ steps.scope.outputs.k8s_tools }}
       docs: ${{ steps.scope.outputs.docs }}
     steps:
       - name: Checkout
@@ -78,6 +81,7 @@ jobs:
           python=true
           spellcheck=true
           k8s_lint=true
+          k8s_tools=true
           docs=true
           if [ "${EVENT_NAME}" = "schedule" ]; then
             docs=false
@@ -86,6 +90,7 @@ jobs:
             python=false
             spellcheck=false
             k8s_lint=false
+            k8s_tools=false
             docs=false
             if printf '%s\n' "${files}" | grep -qE '^python/'; then
               python=true
@@ -96,6 +101,9 @@ jobs:
             if printf '%s\n' "${files}" | grep -qE '^k8s-lint/'; then
               k8s_lint=true
             fi
+            if printf '%s\n' "${files}" | grep -qE '^k8s-tools/'; then
+              k8s_tools=true
+            fi
             if printf '%s\n' "${files}" | grep -qE '^(docs/|mkdocs\.yml$|catalog-info\.yaml$|README\.md$|AGENTS\.md$)'; then
               docs=true
             fi
@@ -103,11 +111,13 @@ jobs:
           echo "python: ${python}"
           echo "spellcheck: ${spellcheck}"
           echo "k8s_lint: ${k8s_lint}"
+          echo "k8s_tools: ${k8s_tools}"
           echo "docs: ${docs}"
           {
             echo "python=${python}"
             echo "spellcheck=${spellcheck}"
             echo "k8s_lint=${k8s_lint}"
+            echo "k8s_tools=${k8s_tools}"
             echo "docs=${docs}"
           } >> "$GITHUB_OUTPUT"
 
@@ -253,6 +263,53 @@ jobs:
           set -euo pipefail
           docker pull "$IMAGE"
           docker run --rm --volume "$PWD/k8s-lint:/smoke:ro" "$IMAGE" bash /smoke/smoke.sh
+
+  # :k8s-tools runs on OKE, so unlike the images above it is linux/arm64 and is built on a native arm64 runner: no
+  # platform or runner_labels input, because docker-push-oidc defaults to linux/arm64 on ubuntu-24.04-arm.
+  push-k8s-tools:
+    name: Push k8s-tools
+    needs: mirror
+    if: ${{ !cancelled() && needs.mirror.outputs.k8s_tools == 'true' }}
+    permissions:
+      contents: read
+      id-token: write
+    uses: tnoff/github-workflows/.github/workflows/docker-push-oidc.yml@6dd2d4e22da110e8823a91bd8530fcdc31475526  # docker-push-oidc-v1.2.0
+    with:
+      context: k8s-tools
+      dockerfile: k8s-tools/Dockerfile
+      # Gates the push on the image's own smoke test, so a bad rebuild cannot move :k8s-tools. WANT_ARCH makes it fail
+      # if the build is not arm64.
+      test_command: docker run --rm --env WANT_ARCH=aarch64 --volume "$PWD/k8s-tools:/smoke:ro" "$IMAGE" bash /smoke/smoke.sh
+      tag_override: k8s-tools
+      # The weekly rebuild must pull fresh apk and base layers, not a cache.
+      cache: ${{ github.event_name != 'schedule' }}
+      oidc_exchange_domain_url: ${{ vars.OIDC_EXCHANGE_DOMAIN_URL }}
+      oidc_exchange_client_id: ${{ vars.OIDC_EXCHANGE_CLIENT_ID }}
+      registry: ${{ vars.OCI_REGISTRY }}
+      namespace: ${{ vars.OCI_NAMESPACE }}
+      repo_name: ${{ vars.OCI_REPO_NAME }}
+    secrets:
+      oidc_exchange_client_secret: ${{ secrets.OIDC_EXCHANGE_CLIENT_SECRET }}
+      oci_tenancy_ocid: ${{ secrets.OCI_TENANCY_OCID }}
+
+  # Same post-publish check as smoke-k8s-lint, for :k8s-tools-<sha>, on an arm64 runner.
+  smoke-k8s-tools:
+    name: Smoke test published k8s-tools
+    needs: push-k8s-tools
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Run smoke test in the published image
+        env:
+          IMAGE: ${{ needs.push-k8s-tools.outputs.image }}:${{ needs.push-k8s-tools.outputs.secondary_tag }}
+        run: |
+          set -euo pipefail
+          docker pull "$IMAGE"
+          docker run --rm --env WANT_ARCH=aarch64 --volume "$PWD/k8s-tools:/smoke:ro" "$IMAGE" bash /smoke/smoke.sh
 
   # Builds this repo's mkdocs.yml + docs/ with @techdocs/cli and publishes to the S3-compatible TechDocs bucket. The
   # backstage backend runs with techdocs.builder: external because it has no Docker, so something else has to build

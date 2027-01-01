@@ -2,6 +2,14 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["github>tnoff/github-workflows//renovate/default-github"],
   "enabledManagers": ["github-actions", "dockerfile", "pip_requirements", "custom.regex"],
+  "packageRules": [
+    {
+      "description": "kubectl in k8s-tools/Dockerfile stays on the cluster's minor (OKE, tnoff/terraform). Patch bumps only; move the minor by hand in the same change that bumps kubernetes_version.",
+      "matchDepNames": ["kubernetes/kubernetes"],
+      "matchUpdateTypes": ["major", "minor"],
+      "enabled": false
+    }
+  ],
   "customManagers": [
     {
       "description": "Runner image in a reusable-workflow input. The built-in github-actions manager tracks `runs-on: ubuntu-X`, but not a JSON string passed as `runner_labels: '[\"ubuntu-X\"]'`.",
@@ -14,9 +22,9 @@
       "versioningTemplate": "docker"
     },
     {
-      "description": "Tool versions baked into k8s-lint/Dockerfile: an `ARG X_VERSION=...` under a `# renovate: datasource=... depName=... [extractVersion=...]` comment, the same shape docker-apps uses for the action these came from.",
+      "description": "Tool versions baked into k8s-lint/Dockerfile and k8s-tools/Dockerfile: an `ARG X_VERSION=...` under a `# renovate: datasource=... depName=... [extractVersion=...]` comment, the same shape docker-apps uses for the action these came from.",
       "customType": "regex",
-      "fileMatch": ["^k8s-lint/Dockerfile$"],
+      "fileMatch": ["^k8s-(lint|tools)/Dockerfile$"],
       "matchStrings": [
         "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)(?: extractVersion=(?<extractVersion>\\S+))?\\nARG \\w+=(?<currentValue>\\S+)"
       ]

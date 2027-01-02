@@ -9,7 +9,7 @@
 # kubectl must stay within one minor of the cluster (OKE runs 1.37.x, see tnoff/terraform
 # DEVELOPMENT.md "OKE version bumps"). Renovate only proposes patch releases of the minor
 # pinned here; move the minor by hand when the cluster moves.
-FROM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 AS fetch
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS fetch
 
 # renovate: datasource=github-releases depName=kubernetes/kubernetes extractVersion=^v(?<version>.*)$
 ARG KUBECTL_VERSION=1.37.4
@@ -26,7 +26,7 @@ RUN set -eux; \
     echo "$(curl -fsSL "${base}/kubectl.sha256")  kubectl" | sha256sum -c -; \
     install -m 0755 kubectl /out-kubectl
 
-FROM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 
 # bash: the smoke scripts are bash. jq: hathor's post-deploy.sh. ca-certificates: kubectl
 # calls out to the API server with the in-cluster CA, but a future script may fetch over https.
